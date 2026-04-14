@@ -283,7 +283,7 @@
 
     .emoji-row {
       display: grid;
-      grid-template-columns: 1fr 88px;
+      grid-template-columns: 1fr 120px;
       gap: 12px;
       align-items: center;
     }
@@ -309,16 +309,29 @@
       transform: translateY(0) scale(0.99);
     }
 
-    .emoji-count {
+    .emoji-count-wrap {
       min-height: 92px;
       border-radius: 18px;
       background: rgba(248, 247, 241, 0.95);
       border: 2px dashed rgba(0, 0, 0, 0.15);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      padding: 8px;
+      gap: 4px;
+    }
+
+    .emoji-count {
       font-size: 2rem;
       font-weight: 800;
+      line-height: 1;
+    }
+
+    .emoji-percent {
+      font-size: 0.95rem;
+      color: var(--muted);
+      font-weight: 700;
+      line-height: 1;
     }
 
     .emoji-actions {
@@ -370,6 +383,11 @@
 
     .danger {
       background: linear-gradient(135deg, #e15a5a, #b4202f, #7f1321);
+      color: #ffffff;
+    }
+
+    .warning-reset {
+      background: linear-gradient(135deg, #ffcf70, #ff9d3b, #d56700);
       color: #ffffff;
     }
 
@@ -582,7 +600,7 @@
         grid-template-columns: 1fr 1fr;
       }
 
-      #activityInstructions {
+      textarea {
         font-size: 1.7rem;
       }
     }
@@ -618,17 +636,26 @@
           <div class="emoji-grid">
             <div class="emoji-row">
               <button class="emoji-button" id="happyButton" type="button" aria-label="Happy response">😊</button>
-              <div class="emoji-count" id="happyCount">0</div>
+              <div class="emoji-count-wrap">
+                <div class="emoji-count" id="happyCount">0</div>
+                <div class="emoji-percent" id="happyPercent">0%</div>
+              </div>
             </div>
 
             <div class="emoji-row">
               <button class="emoji-button" id="mediumButton" type="button" aria-label="Medium response">😐</button>
-              <div class="emoji-count" id="mediumCount">0</div>
+              <div class="emoji-count-wrap">
+                <div class="emoji-count" id="mediumCount">0</div>
+                <div class="emoji-percent" id="mediumPercent">0%</div>
+              </div>
             </div>
 
             <div class="emoji-row">
               <button class="emoji-button" id="sadButton" type="button" aria-label="Unhappy response">😟</button>
-              <div class="emoji-count" id="sadCount">0</div>
+              <div class="emoji-count-wrap">
+                <div class="emoji-count" id="sadCount">0</div>
+                <div class="emoji-percent" id="sadPercent">0%</div>
+              </div>
             </div>
           </div>
 
@@ -687,7 +714,7 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "exit_ticket_app_state_v1";
+    const STORAGE_KEY = "exit_ticket_app_state_v2";
 
     const activityInstructions = document.getElementById('activityInstructions');
     const dictateActivityButton = document.getElementById('dictateActivityButton');
@@ -699,6 +726,10 @@
     const happyCount = document.getElementById('happyCount');
     const mediumCount = document.getElementById('mediumCount');
     const sadCount = document.getElementById('sadCount');
+
+    const happyPercent = document.getElementById('happyPercent');
+    const mediumPercent = document.getElementById('mediumPercent');
+    const sadPercent = document.getElementById('sadPercent');
 
     const resetVotesButton = document.getElementById('resetVotesButton');
     const undoVoteButton = document.getElementById('undoVoteButton');
@@ -726,13 +757,9 @@
     let oneMinuteWarningPlayed = false;
     let lastTenSecondPlayed = new Set();
 
-    let votes = {
-      happy: 0,
-      medium: 0,
-      sad: 0
-    };
-
+    let votes = { happy: 0, medium: 0, sad: 0 };
     let voteHistory = [];
+    let resetVotesArmed = false;
 
     function saveState() {
       const state = {
@@ -741,7 +768,8 @@
         remainingSeconds,
         totalSeconds,
         votes,
-        voteHistory
+        voteHistory,
+        resetVotesArmed
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     }
@@ -774,17 +802,46 @@
         if (Array.isArray(state.voteHistory)) {
           voteHistory = state.voteHistory;
         }
+        if (typeof state.resetVotesArmed === 'boolean') {
+          resetVotesArmed = state.resetVotesArmed;
+        }
       } catch (error) {}
     }
 
     function renderVotes() {
+      const total = votes.happy + votes.medium + votes.sad;
+
       happyCount.textContent = votes.happy;
       mediumCount.textContent = votes.medium;
       sadCount.textContent = votes.sad;
+
+      happyPercent.textContent = total ? `${Math.round((votes.happy / total) * 100)}%` : '0%';
+      mediumPercent.textContent = total ? `${Math.round((votes.medium / total) * 100)}%` : '0%';
+      sadPercent.textContent = total ? `${Math.round((votes.sad / total) * 100)}%` : '0%';
+    }
+
+    function cancelResetVotesArm() {
+      if (!resetVotesArmed) return;
+      resetVotesArmed = false;
+      updateResetVotesButton();
+      saveState();
+    }
+
+    function updateResetVotesButton() {
+      if (resetVotesArmed) {
+        resetVotesButton.textContent = 'Confirm Reset';
+        resetVotesButton.classList.remove('secondary');
+        resetVotesButton.classList.add('warning-reset');
+      } else {
+        resetVotesButton.textContent = 'Reset Votes';
+        resetVotesButton.classList.remove('warning-reset');
+        resetVotesButton.classList.add('secondary');
+      }
     }
 
     function addVote(type) {
-      if (!votes[type] && votes[type] !== 0) return;
+      cancelResetVotesArm();
+      if (!Object.prototype.hasOwnProperty.call(votes, type)) return;
       votes[type] += 1;
       voteHistory.push(type);
       renderVotes();
@@ -792,6 +849,7 @@
     }
 
     function undoVote() {
+      cancelResetVotesArm();
       const last = voteHistory.pop();
       if (!last) return;
       votes[last] = Math.max(0, votes[last] - 1);
@@ -799,10 +857,19 @@
       saveState();
     }
 
-    function resetVotes() {
+    function handleResetVotes() {
+      if (!resetVotesArmed) {
+        resetVotesArmed = true;
+        updateResetVotesButton();
+        saveState();
+        return;
+      }
+
       votes = { happy: 0, medium: 0, sad: 0 };
       voteHistory = [];
+      resetVotesArmed = false;
       renderVotes();
+      updateResetVotesButton();
       saveState();
     }
 
@@ -940,6 +1007,7 @@
     }
 
     function startTimer() {
+      cancelResetVotesArm();
       if (isRunning) return;
 
       if (remainingSeconds <= 0) {
@@ -986,6 +1054,7 @@
     }
 
     function pauseTimer() {
+      cancelResetVotesArm();
       if (!isRunning) return;
       stopTimerInterval();
       timerStatus.textContent = 'Timer paused.';
@@ -993,6 +1062,7 @@
     }
 
     function resetTimer() {
+      cancelResetVotesArm();
       stopTimerInterval();
       stopBeeping();
       syncTimerFromInput();
@@ -1020,6 +1090,7 @@
     }
 
     function applyPreset(minutes) {
+      cancelResetVotesArm();
       minutesInput.value = minutes;
       syncTimerFromInput();
       timerStatus.textContent = `Timer preset applied: ${minutes} minute${minutes === 1 ? '' : 's'}.`;
@@ -1028,19 +1099,30 @@
     happyButton.addEventListener('click', () => addVote('happy'));
     mediumButton.addEventListener('click', () => addVote('medium'));
     sadButton.addEventListener('click', () => addVote('sad'));
-    resetVotesButton.addEventListener('click', resetVotes);
+    resetVotesButton.addEventListener('click', handleResetVotes);
     undoVoteButton.addEventListener('click', undoVote);
 
     minutesInput.addEventListener('input', () => {
+      cancelResetVotesArm();
       if (!isRunning) syncTimerFromInput();
     });
 
     activityInstructions.addEventListener('input', () => {
+      cancelResetVotesArm();
       refreshAutoFit();
       saveState();
     });
 
     window.addEventListener('resize', refreshAutoFit);
+    document.addEventListener('click', (event) => {
+      if (
+        resetVotesArmed &&
+        event.target !== resetVotesButton &&
+        !resetVotesButton.contains(event.target)
+      ) {
+        cancelResetVotesArm();
+      }
+    });
 
     presetButtons.forEach(button => {
       button.addEventListener('click', () => {
@@ -1052,6 +1134,7 @@
     pauseTimerButton.addEventListener('click', pauseTimer);
     resetTimerButton.addEventListener('click', resetTimer);
     stopBeepButton.addEventListener('click', () => {
+      cancelResetVotesArm();
       stopBeeping();
       stopTimerInterval();
       timerStatus.textContent = remainingSeconds === 0 ? 'Alarm stopped.' : 'Timer stopped.';
@@ -1059,6 +1142,7 @@
 
     loadState();
     renderVotes();
+    updateResetVotesButton();
     updateDateTime();
     setInterval(updateDateTime, 1000);
 
@@ -1081,6 +1165,7 @@
       let activeButton = null;
 
       dictateActivityButton.addEventListener('click', () => {
+        cancelResetVotesArm();
         activeButton = dictateActivityButton;
         activityInstructions.focus();
 
